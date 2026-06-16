@@ -1,0 +1,14 @@
+# LoxBerry runs on Linux: these files MUST keep LF line endings, otherwise
+# shell scripts fail with "bad interpreter" and Python/cron files misbehave.
+*.sh        text eol=lf
+*.py        text eol=lf
+*.daily     text eol=lf
+cron.daily  text eol=lf
+*.cfg       text eol=lf
+*.ini       text eol=lf
+*.json      text eol=lf
+*.html      text eol=lf
+*.php       text eol=lf
+
+# Treat the built archive as binary (never line-ending converted).
+*.zip       binary

@@ -1,0 +1,21 @@
+{
+  "PUBLISH": {
+    "all_dates": true,
+    "today": true,
+    "tomorrow": true,
+    "format": "text"
+  },
+  "ADDRESSES": {
+    "addresses": [
+      {
+        "name": "",
+        "postal_code": "",
+        "house_number": "",
+        "suffix": "",
+        "collector": "mijnafvalwijzer",
+        "reminder_days": 1,
+        "loxone_enabled": true
+      }
+    ]
+  }
+}

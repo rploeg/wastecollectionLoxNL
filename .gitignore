@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+
+# Build artifacts
+wastecollectionloxnl.zip
+
+# Local runtime / test output
+status.json
+fetch.err
+publish.err
+tmp_status_test.json
+
+# Staging duplicate (not part of the published plugin)
+_pkg/
+
+# Editor / OS
+.vscode/
+.DS_Store
+Thumbs.db

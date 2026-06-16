@@ -1,0 +1,352 @@
+<div class="lb-content">
+  <h2>Waste Collection Netherlands</h2>
+  <p>Configure one or more waste collection addresses. Each address is published to MQTT and can be sent to Loxone.</p>
+
+  <div id="save-status" style="display:none; padding:0.8em 1em; margin:0.5em 0; border-radius:4px;"></div>
+
+  <form id="mainform" onsubmit="saveConfig(); return false;">
+    <div id="addresses-container"></div>
+
+    <div style="margin:1em 0;">
+      <button type="button" class="lb-btn" onclick="addAddress(); return false;">+ Add address</button>
+    </div>
+
+    <hr>
+
+    <div class="wc-card" style="background:#f4f7fb;">
+      <div class="wc-card-head"><h3>MQTT publishing</h3></div>
+      <p style="margin:0 0 0.8em; font-size:0.9em; color:#555;">Choose which MQTT topics are published. You can enable more than one.</p>
+      <div class="wc-publish-grid">
+        <label class="wc-publish-opt">
+          <input type="checkbox" id="pub-all_dates">
+          <span><strong>All collection dates</strong><br>
+            <code>wastecollection/&lt;address&gt;/&lt;date&gt;</code> = waste type, for every collection this year.</span>
+        </label>
+        <label class="wc-publish-opt">
+          <input type="checkbox" id="pub-today">
+          <span><strong>Today</strong><br>
+            <code>wastecollection/&lt;address&gt;/today</code> = waste type(s) collected today.</span>
+        </label>
+        <label class="wc-publish-opt">
+          <input type="checkbox" id="pub-tomorrow">
+          <span><strong>Tomorrow</strong><br>
+            <code>wastecollection/&lt;address&gt;/tomorrow</code> = waste type(s) collected tomorrow.</span>
+        </label>
+      </div>
+      <div class="wc-field" style="margin-top:1em; max-width:320px;">
+        <label>Today / tomorrow value format</label>
+        <select id="pub-format" onchange="updateCodeLegend()">
+          <option value="text">Text (e.g. REST, GFT)</option>
+          <option value="code">Numeric code (e.g. 1, 2) &ndash; easier in Loxone</option>
+        </select>
+      </div>
+      <div id="pub-code-legend" style="margin:0.6em 0 0; font-size:0.82em; color:#555; display:none;">
+        <div style="margin-bottom:0.4em;">Numeric codes:</div>
+        <table class="wc-code-table">
+          <tbody>
+            <tr><td>0</td><td>none</td></tr>
+            <tr><td>1</td><td>REST</td></tr>
+            <tr><td>2</td><td>GFT</td></tr>
+            <tr><td>3</td><td>PMD</td></tr>
+            <tr><td>4</td><td>Papier</td></tr>
+            <tr><td>5</td><td>Textiel</td></tr>
+            <tr><td>6</td><td>Glas</td></tr>
+            <tr><td>7</td><td>Takken</td></tr>
+            <tr><td>8</td><td>KCA</td></tr>
+            <tr><td>9</td><td>Grofvuil</td></tr>
+            <tr><td>10</td><td>Kerstboom</td></tr>
+            <tr><td>11</td><td>Tuinafval</td></tr>
+          </tbody>
+        </table>
+        <div style="margin-top:0.4em;">Multiple types on one day are joined with a comma.</div>
+      </div>
+    </div>
+
+    <hr>
+
+    <div style="display:flex; gap:0.5em; flex-wrap:wrap; margin-top:1em;">
+      <button type="submit" class="lb-btn lb-btn-primary">Save &amp; publish</button>
+      <button type="button" class="lb-btn" onclick="publishNow(); return false;">Publish now</button>
+    </div>
+  </form>
+</div>
+
+<style>
+  .wc-card { border:1px solid #ccc; border-radius:6px; padding:1em; margin-bottom:1em; background:#fafafa; }
+  .wc-card-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:0.8em; }
+  .wc-card-head h3 { margin:0; font-size:1.05em; }
+  .wc-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:0.8em; }
+  .wc-field label { display:block; font-weight:bold; margin-bottom:0.25em; font-size:0.9em; }
+  .wc-field input[type="text"], .wc-field input[type="number"], .wc-field select { width:100%; box-sizing:border-box; padding:0.4em; }
+  .wc-field-check { display:flex; align-items:center; gap:0.5em; margin-top:1.6em; }
+  .wc-remove { background:#f8d7da; color:#721c24; border:1px solid #f5c6cb; border-radius:4px; padding:0.3em 0.7em; cursor:pointer; }
+  .wc-publish-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:0.8em; }
+  .wc-publish-opt { display:flex; gap:0.5em; align-items:flex-start; font-size:0.9em; }
+  .wc-publish-opt input { margin-top:0.2em; }
+  .wc-publish-opt code { font-size:0.82em; }
+  .wc-code-table { border-collapse:collapse; }
+  .wc-code-table td { border:1px solid #ddd; padding:0.15em 0.7em; }
+  .wc-code-table td:first-child { text-align:right; font-weight:bold; width:2.5em; }
+</style>
+
+<script>
+var cfgFile = "<?php echo $ajaxcfgfile; ?>";
+
+// Collectors are grouped by the backend provider that fetches them.
+// Burgerportaal serves several municipalities through one API.
+var COLLECTOR_GROUPS = [
+  {
+    label: "Landelijk (Mijn Afvalwijzer)",
+    options: [
+      { value: "mijnafvalwijzer", label: "Mijn Afvalwijzer / Afvalwijzer (meeste gemeenten)" }
+    ]
+  },
+  {
+    label: "Burgerportaal",
+    options: [
+      { value: "rmn",      label: "RMN \u2013 Midden Nederland" },
+      { value: "assen",    label: "Gemeente Assen" },
+      { value: "bar",      label: "BAR (Barendrecht, Albrandswaard, Ridderkerk)" },
+      { value: "nijkerk",  label: "Gemeente Nijkerk" },
+      { value: "tilburg",  label: "Gemeente Tilburg" }
+    ]
+  },
+  {
+    label: "Opzet",
+    options: [
+      { value: "alphenaandenrijn",          label: "Alphen aan den Rijn" },
+      { value: "afval3xbeter",              label: "Afval3xBeter" },
+      { value: "afvalstoffendienstkalender", label: "Afvalstoffendienst (Den Bosch e.o.)" },
+      { value: "berkelland",                label: "Gemeente Berkelland" },
+      { value: "cranendonck",               label: "Gemeente Cranendonck" },
+      { value: "cyclus",                    label: "Cyclus" },
+      { value: "dar",                       label: "DAR" },
+      { value: "defryskemarren",            label: "De Fryske Marren" },
+      { value: "denhaag",                   label: "Gemeente Den Haag" },
+      { value: "gad",                       label: "GAD (Gooi en Vechtstreek)" },
+      { value: "hvc",                       label: "HVC" },
+      { value: "lingewaard",                label: "Gemeente Lingewaard" },
+      { value: "middelburg-vlissingen",     label: "Middelburg / Vlissingen" },
+      { value: "mijnafvalzaken",            label: "MijnAfvalzaken" },
+      { value: "montfoort",                 label: "Gemeente Montfoort" },
+      { value: "offalkalinder",             label: "Offalkalinder" },
+      { value: "peelenmaas",                label: "Gemeente Peel en Maas" },
+      { value: "prezero",                   label: "PreZero" },
+      { value: "purmerend",                 label: "Gemeente Purmerend" },
+      { value: "rwm",                       label: "RWM" },
+      { value: "saver",                     label: "Saver" },
+      { value: "schouwen-duiveland",        label: "Schouwen-Duiveland" },
+      { value: "sliedrecht",                label: "Gemeente Sliedrecht" },
+      { value: "spaarnelanden",             label: "Spaarnelanden (Haarlem e.o.)" },
+      { value: "sudwestfryslan",            label: "S\u00fadwest-Frysl\u00e2n" },
+      { value: "suez",                      label: "SUEZ" },
+      { value: "uithoorn",                  label: "Gemeente Uithoorn" },
+      { value: "venray",                    label: "Gemeente Venray" },
+      { value: "voorschoten",               label: "Gemeente Voorschoten" },
+      { value: "waalre",                    label: "Gemeente Waalre" },
+      { value: "zrd",                       label: "ZRD" }
+    ]
+  },
+  {
+    label: "Ximmio",
+    options: [
+      { value: "acv",           label: "ACV (Veenendaal e.o.)" },
+      { value: "almere",        label: "Gemeente Almere" },
+      { value: "areareiniging", label: "Area Reiniging" },
+      { value: "avalex",        label: "Avalex" },
+      { value: "avri",          label: "AVRI (Rivierenland)" },
+      { value: "blink",         label: "Blink" },
+      { value: "hellendoorn",   label: "Gemeente Hellendoorn" },
+      { value: "meerlanden",    label: "Meerlanden" },
+      { value: "oostzaan",      label: "Gemeente Oostzaan" },
+      { value: "rad",           label: "RAD (Hoeksche Waard)" },
+      { value: "twentemilieu",  label: "Twente Milieu" },
+      { value: "venlo",         label: "Gemeente Venlo" },
+      { value: "waardlanden",   label: "Waardlanden" },
+      { value: "westland",      label: "Gemeente Westland" },
+      { value: "woerden",       label: "Gemeente Woerden" },
+      { value: "ximmio",        label: "Ximmio (overig)" }
+    ]
+  }
+];
+
+function showStatus(message, isError) {
+  var s = document.getElementById('save-status');
+  s.textContent = message;
+  s.style.backgroundColor = isError ? '#f8d7da' : '#d4edda';
+  s.style.color = isError ? '#721c24' : '#155724';
+  s.style.border = isError ? '1px solid #f5c6cb' : '1px solid #c3e6cb';
+  s.style.display = 'block';
+  if (!isError) { setTimeout(function(){ s.style.display='none'; }, 3000); }
+}
+
+function escapeHtml(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function collectorOptions(selected) {
+  return COLLECTOR_GROUPS.map(function (group) {
+    var opts = group.options.map(function (c) {
+      var sel = (c.value === selected) ? ' selected' : '';
+      return '<option value="' + c.value + '"' + sel + '>' + escapeHtml(c.label) + '</option>';
+    }).join('');
+    return '<optgroup label="' + escapeHtml(group.label) + '">' + opts + '</optgroup>';
+  }).join('');
+}
+
+function addressCard(addr, index) {
+  addr = addr || {};
+  var checked = (addr.loxone_enabled === false) ? '' : ' checked';
+  return '' +
+    '<div class="wc-card" data-index="' + index + '">' +
+      '<div class="wc-card-head">' +
+        '<h3>Address ' + (index + 1) + '</h3>' +
+        '<button type="button" class="wc-remove" onclick="removeAddress(' + index + ')">Remove</button>' +
+      '</div>' +
+      '<div class="wc-grid">' +
+        '<div class="wc-field"><label>Name / label</label>' +
+          '<input type="text" data-field="name" value="' + escapeHtml(addr.name) + '" placeholder="e.g. Home"></div>' +
+        '<div class="wc-field"><label>Postal code</label>' +
+          '<input type="text" data-field="postal_code" value="' + escapeHtml(addr.postal_code) + '" placeholder="3711DB"></div>' +
+        '<div class="wc-field"><label>House number</label>' +
+          '<input type="text" data-field="house_number" value="' + escapeHtml(addr.house_number) + '" placeholder="3"></div>' +
+        '<div class="wc-field"><label>Suffix (optional)</label>' +
+          '<input type="text" data-field="suffix" value="' + escapeHtml(addr.suffix) + '" placeholder="A"></div>' +
+        '<div class="wc-field"><label>Collector</label>' +
+          '<select data-field="collector">' + collectorOptions(addr.collector || 'mijnafvalwijzer') + '</select></div>' +
+        '<div class="wc-field"><label>Reminder (days before)</label>' +
+          '<input type="number" min="0" max="14" data-field="reminder_days" value="' + escapeHtml(addr.reminder_days != null ? addr.reminder_days : 1) + '"></div>' +
+        '<div class="wc-field wc-field-check">' +
+          '<input type="checkbox" data-field="loxone_enabled" id="lox-' + index + '"' + checked + '>' +
+          '<label for="lox-' + index + '" style="margin:0;">Send to Loxone</label></div>' +
+      '</div>' +
+    '</div>';
+}
+
+function renderAddresses(list) {
+  var container = document.getElementById('addresses-container');
+  if (!list || !list.length) {
+    container.innerHTML = '';
+    addAddress();
+    return;
+  }
+  container.innerHTML = list.map(function (addr, i) { return addressCard(addr, i); }).join('');
+}
+
+function collectAddresses() {
+  var cards = document.querySelectorAll('#addresses-container .wc-card');
+  var result = [];
+  cards.forEach(function (card) {
+    var addr = {};
+    card.querySelectorAll('[data-field]').forEach(function (el) {
+      var field = el.getAttribute('data-field');
+      if (el.type === 'checkbox') {
+        addr[field] = el.checked;
+      } else if (field === 'reminder_days') {
+        addr[field] = parseInt(el.value, 10) || 0;
+      } else {
+        addr[field] = el.value.trim();
+      }
+    });
+    result.push(addr);
+  });
+  return result;
+}
+
+function addAddress() {
+  var list = collectAddresses();
+  list.push({ name: '', postal_code: '', house_number: '', suffix: '', collector: 'mijnafvalwijzer', reminder_days: 1, loxone_enabled: true });
+  renderAddresses(list);
+}
+
+function removeAddress(index) {
+  var list = collectAddresses();
+  list.splice(index, 1);
+  renderAddresses(list);
+}
+
+var DEFAULT_PUBLISH = { all_dates: true, today: false, tomorrow: false, format: 'text' };
+
+function updateCodeLegend() {
+  var isCode = document.getElementById('pub-format').value === 'code';
+  document.getElementById('pub-code-legend').style.display = isCode ? 'block' : 'none';
+}
+
+function applyPublishOptions(opts) {
+  opts = opts || {};
+  document.getElementById('pub-all_dates').checked =
+    (opts.all_dates != null) ? !!opts.all_dates : DEFAULT_PUBLISH.all_dates;
+  document.getElementById('pub-today').checked = !!opts.today;
+  document.getElementById('pub-tomorrow').checked = !!opts.tomorrow;
+  document.getElementById('pub-format').value = (opts.format === 'code') ? 'code' : 'text';
+  updateCodeLegend();
+}
+
+function collectPublishOptions() {
+  return {
+    all_dates: document.getElementById('pub-all_dates').checked,
+    today: document.getElementById('pub-today').checked,
+    tomorrow: document.getElementById('pub-tomorrow').checked,
+    format: (document.getElementById('pub-format').value === 'code') ? 'code' : 'text'
+  };
+}
+
+function loadConfig() {
+  fetch('/admin/system/ajax/ajax-generic.php?read&file=' + encodeURIComponent(cfgFile))
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      var section = (data && data.ADDRESSES) ? data.ADDRESSES : { addresses: [] };
+      renderAddresses(section.addresses || []);
+      applyPublishOptions(data ? data.PUBLISH : null);
+    })
+    .catch(function (err) {
+      showStatus('Load error: ' + err, true);
+      renderAddresses([]);
+      applyPublishOptions(null);
+    });
+}
+
+function publishNow() {
+  showStatus('Publishing...', false);
+  fetch('index.php?action=publish')
+    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(function (data) {
+      if (data.status === 'ok') {
+        showStatus('Published to MQTT', false);
+      } else {
+        showStatus('Publish failed: ' + (data.publish_output || data.fetch_output || 'unknown error'), true);
+      }
+    })
+    .catch(function (err) { showStatus('Publish error: ' + err, true); });
+}
+
+function saveConfig() {
+  var addresses = collectAddresses();
+  showStatus('Saving...', false);
+
+  fetch('/admin/system/ajax/ajax-generic.php?write&file=' + encodeURIComponent(cfgFile), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ PUBLISH: collectPublishOptions(), ADDRESSES: { addresses: addresses } })
+  })
+    .then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return fetch('index.php?action=publish');
+    })
+    .then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    })
+    .then(function (data) {
+      if (data.status === 'ok') {
+        showStatus('Saved and published to MQTT', false);
+      } else {
+        showStatus('Saved, but publish failed: ' + (data.publish_output || data.fetch_output || 'unknown error'), true);
+      }
+    })
+    .catch(function (err) { showStatus('Save error: ' + err, true); });
+}
+
+loadConfig();
+</script>

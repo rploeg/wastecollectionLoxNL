@@ -1,0 +1,6 @@
+#!/bin/sh
+# Daily refresh for the waste calendar and MQTT topics.
+# $LBPBIN already points to the plugin bin folder (/opt/loxberry/bin/plugins/<folder>),
+# $LBPCONFIG and $LBPLOG point to the plugin config and log folders.
+python3 "$LBPBIN/fetch_waste.py" > "$LBPCONFIG/status.json" 2>> "$LBPLOG/cron.log"
+python3 "$LBPBIN/publish_mqtt.py" "$LBPCONFIG/status.json" >> "$LBPLOG/cron.log" 2>&1
