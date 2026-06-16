@@ -61,10 +61,11 @@ if (isset($_GET['action']) && $_GET['action'] === 'publish') {
 }
 
 // Navigation tabs (Settings / Log files), the standard LoxBerry plugin layout.
-// The navbar must be defined before lbheader() renders it.
-$navbar[1]['Name'] = $L['BASIC.LABEL_SETTINGS'];
+// The navbar must be defined before lbheader() renders it. Use literal labels so
+// the tabs are never blank even if the language file is missing a key.
+$navbar[1]['Name'] = 'Settings';
 $navbar[1]['URL'] = 'index.php?form=main';
-$navbar[2]['Name'] = $L['BASIC.LABEL_LOGFILES'];
+$navbar[2]['Name'] = 'Log files';
 $navbar[2]['URL'] = 'index.php?form=logs';
 if ($form === 'logs') {
     $navbar[2]['active'] = true;
@@ -94,27 +95,42 @@ function form_main()
 
 function form_logs()
 {
-    global $L, $lbplogdir;
+    global $lbplogdir, $lbpconfigdir;
 
-    // Prefer LoxBerry's log database listing (if any logs were registered),
-    // otherwise fall back to showing the raw cron.log this plugin writes.
-    $loglist = LBWeb::loglist_html();
-    $cronlog = rtrim($lbplogdir, '/') . '/cron.log';
+    // This plugin writes plain log/error files (it does not register logs in
+    // LoxBerry's log database), so show those files directly. Each entry is a
+    // [label => absolute path] pair.
+    $files = array(
+        'cron.log'    => rtrim($lbplogdir, '/') . '/cron.log',
+        'fetch.err'   => rtrim($lbpconfigdir, '/') . '/fetch.err',
+        'publish.err' => rtrim($lbpconfigdir, '/') . '/publish.err',
+    );
 
-    echo '<div data-role="content">';
+    echo '<div data-role="content" style="padding:1em;">';
 
-    if (is_string($loglist) && trim(strip_tags($loglist)) !== '') {
-        echo $loglist;
+    $shown = false;
+    foreach ($files as $label => $path) {
+        if (!is_file($path)) {
+            continue;
+        }
+        $contents = @file_get_contents($path);
+        if ($contents === false) {
+            continue;
+        }
+        if (trim($contents) === '') {
+            $contents = '(empty)';
+        }
+        $shown = true;
+        echo '<h3 style="margin-top:1em;">' . htmlspecialchars($label) . '</h3>';
+        echo '<pre style="white-space:pre-wrap;word-break:break-word;background:#1e1e1e;'
+            . 'color:#e0e0e0;padding:1em;border-radius:6px;max-height:400px;overflow:auto;">';
+        echo htmlspecialchars($contents);
+        echo '</pre>';
     }
 
-    if (is_file($cronlog)) {
-        $contents = @file_get_contents($cronlog);
-        echo '<h3>cron.log</h3>';
-        echo '<pre style="white-space:pre-wrap;word-break:break-word;background:#1e1e1e;color:#e0e0e0;padding:1em;border-radius:6px;max-height:500px;overflow:auto;">';
-        echo htmlspecialchars($contents !== false ? $contents : '');
-        echo '</pre>';
-    } elseif (!is_string($loglist) || trim(strip_tags($loglist)) === '') {
-        echo '<p>' . htmlspecialchars($L['BASIC.LABEL_NOLOGS']) . '</p>';
+    if (!$shown) {
+        echo '<p>No log files found yet. They appear after the first daily run or '
+            . 'a manual refresh (Save / Test on the Settings tab).</p>';
     }
 
     echo '</div>';
