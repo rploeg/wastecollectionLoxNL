@@ -10,8 +10,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = REPO_ROOT / "wastecollectionloxnl.zip"
 PLUGIN_DIR = "wastecollectionloxnl"
 
-EXCLUDE_DIRS = {".venv", "_pkg", "tests", "tools", "__pycache__"}
-EXCLUDE_FILES = {"wastecollectionloxnl.zip", "README.md"}
+EXCLUDE_DIRS = {".venv", "_pkg", "tests", "tools", "__pycache__", ".git"}
+EXCLUDE_FILES = {"wastecollectionloxnl.zip", "README.md", ".gitignore", ".gitattributes", "release.cfg"}
 
 
 def should_include(path: Path) -> bool:
